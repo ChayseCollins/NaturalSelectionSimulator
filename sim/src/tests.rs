@@ -402,7 +402,7 @@ fn summary_metrics_report_the_current_state() {
         Some(1.0),
         "zero spread: exactly the mean"
     );
-    assert_eq!(first.prey.mean_energy, Some(5.0));
+    assert_eq!(first.prey.mean_energy, Some(15.0), "half of capacity");
     assert_eq!(first.prey.max_generation, Some(0));
     assert_eq!(first.predator.population, 0);
     assert_eq!(first.predator.mean_speed, None);

@@ -27,6 +27,9 @@ pub fn quiet_config(allow_births: bool) -> ScenarioConfig {
     config.species.predator.start = StartPopulation::Count(0);
     config.food.initial_fraction = 0.0;
     config.food.regrowth_per_tick = 0.0;
+    config.energy.capacity = 10.0;
+    config.reproduction.offspring_energy_fraction = 0.3;
+    config.reproduction.overhead = 0.5;
     config.energy.base = 0.001;
     config.energy.size = 0.0;
     config.energy.movement = 0.001;

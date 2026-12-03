@@ -20,6 +20,7 @@ use std::fmt;
 
 use serde::{Deserialize, Serialize};
 
+use crate::energy;
 use crate::limits::{self, FloatLimits, IntLimits};
 use crate::rng;
 use crate::traits::TraitId;
@@ -290,7 +291,7 @@ impl SpeciesConfig {
         }
     }
 
-    /// Predator defaults (SCOPE 8's illustrative block): faster, larger, longer sense.
+    /// Predator defaults: faster, larger and with a longer sense range than prey.
     pub fn predator_default() -> Self {
         Self {
             start: StartPopulation::Density(limits::PREDATOR_START_DENSITY_DEFAULT),
@@ -914,6 +915,55 @@ impl ScenarioConfig {
         if e.is_empty() { Ok(()) } else { Err(e) }
     }
 
+    /// Valid settings that will probably surprise someone, such as predators too small to
+    /// eat anything, in plain language. They never block a run. Judged from each species'
+    /// mean starting traits.
+    pub fn cautions(&self) -> Vec<String> {
+        let mut out = Vec::new();
+        let (food, repro) = (&self.food, &self.reproduction);
+        if food.abundance == 0.0 || food.intake_per_tick == 0.0 {
+            out.push("Prey have nothing to eat.".to_string());
+        } else if food.regrowth_per_tick == 0.0 {
+            out.push("Eaten food never grows back, so prey will run out.".to_string());
+        }
+        if self.predation.efficiency * self.predation.content == 0.0 {
+            out.push("Predators gain no energy from the prey they catch.".to_string());
+        }
+        let (prey, predator) = (&self.species.prey, &self.species.predator);
+        if predator.size.mean < self.predation.size_ratio * prey.size.mean {
+            out.push("Most predators are too small to eat the prey (see size ratio).".to_string());
+        }
+        if repro.offspring_energy_fraction >= repro.threshold {
+            out.push("Newborns have enough energy to reproduce at once.".to_string());
+        }
+        let mutation = &self.mutation;
+        if mutation.probability * mutation.magnitude * mutation.magnitude >= 0.001 {
+            out.push("Traits change so fast that one species may outrun the other.".to_string());
+        }
+        for (name, species) in [("Prey", prey), ("Predators", predator)] {
+            let traits = crate::traits::Traits {
+                speed: species.speed.mean,
+                size: species.size.mean,
+                sense: species.sense.mean,
+            };
+            let full = energy::capacity(&self.energy, traits.size);
+            let idle = energy::cost_per_tick(&self.energy, traits, 0.0, self.ticks_per_second);
+            let birth = repro.offspring_energy_fraction * full + repro.overhead;
+            if repro.threshold * full > full - idle || birth >= full {
+                out.push(format!(
+                    "{name} can never store enough energy to reproduce."
+                ));
+            }
+            let seconds = full / energy::cost_rate(&self.energy, traits, 0.5);
+            if seconds < 20.0 {
+                out.push(format!(
+                    "{name} starve within about {seconds:.0} seconds of a full meal."
+                ));
+            }
+        }
+        out
+    }
+
     /// The terrain seed used for a run with `run_seed`: the explicit value if present,
     /// otherwise one derived deterministically from `run_seed`, so different run seeds
     /// give different terrain unless a terrain seed is fixed (SCOPE 6.10).
@@ -1438,6 +1488,66 @@ mod tests {
         assert_eq!(fields(&config), ["species.prey.start.count"]);
     }
 
+    /// Settings that silently wipe out a species are explained; sensible ones are not.
+    #[test]
+    fn cautions_explain_settings_that_wipe_out_a_species() {
+        for text in [
+            include_str!("../../presets/baseline.scenario.toml"),
+            include_str!("../../presets/famine.scenario.toml"),
+        ] {
+            let preset = ScenarioConfig::from_toml_str(text).expect("valid");
+            assert_eq!(preset.cautions(), [""; 0], "{}", preset.name);
+        }
+        type Case = (&'static str, fn(&mut ScenarioConfig));
+        let cases: [Case; 10] = [
+            ("nothing to eat", |c| c.food.abundance = 0.0),
+            ("never grows back", |c| c.food.regrowth_per_tick = 0.0),
+            ("gain no energy", |c| c.predation.efficiency = 0.0),
+            ("too small to eat", |c| c.predation.size_ratio = 2.0),
+            ("reproduce at once", |c| {
+                c.reproduction.offspring_energy_fraction = 0.8
+            }),
+            ("Traits change so fast", |c| c.mutation.magnitude = 0.15),
+            ("Prey can never store", |c| c.reproduction.threshold = 1.0),
+            ("Prey can never store", |c| c.reproduction.overhead = 100.0),
+            ("Prey starve within", |c| c.energy.base = 5.0),
+            ("Predators starve within", |c| c.energy.capacity = 0.1),
+        ];
+        for (expected, change) in cases {
+            let text = include_str!("../../presets/baseline.scenario.toml");
+            let mut config = ScenarioConfig::from_toml_str(text).expect("valid");
+            change(&mut config);
+            assert_eq!(config.validate(), Ok(()), "{expected}: still allowed");
+            let cautions = config.cautions();
+            assert!(
+                cautions.iter().any(|c| c.contains(expected)),
+                "{expected}: {cautions:?}"
+            );
+        }
+    }
+
+    /// A scenario file that leaves a table out gets the same balanced values as the
+    /// baseline preset, so a short file does not describe a world that collapses.
+    #[test]
+    fn defaults_match_the_baseline_preset() {
+        let text = include_str!("../../presets/baseline.scenario.toml");
+        let preset = ScenarioConfig::from_toml_str(text).expect("valid");
+        let default = ScenarioConfig::default();
+        assert_eq!(default.energy, preset.energy);
+        assert_eq!(default.mutation, preset.mutation);
+        assert_eq!(default.reproduction, preset.reproduction);
+        assert_eq!(default.predation, preset.predation);
+        let food = FoodConfig {
+            initial_fraction: preset.food.initial_fraction,
+            ..default.food.clone()
+        };
+        assert_eq!(food, preset.food, "only the starting food differs");
+        for species in [crate::Species::Prey, crate::Species::Predator] {
+            let (a, b) = (default.species(species), preset.species(species));
+            assert_eq!((a.speed, a.size, a.sense), (b.speed, b.size, b.sense));
+        }
+    }
+
     #[test]
     fn range_boundaries_are_inclusive() {
         let mut config = ScenarioConfig::default();
@@ -1554,7 +1664,7 @@ mod tests {
             "[predation]",
             "size_ratio = 1.2",
             "[famine]",
-            "move = 0.01",
+            "move = 0.02",
         ] {
             assert!(text.contains(needle), "missing {needle}:\n{text}");
         }

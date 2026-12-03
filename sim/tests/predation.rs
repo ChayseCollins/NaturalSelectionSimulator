@@ -36,6 +36,35 @@ fn t_pred_6_faster_predator_catches_slower_fleeing_prey() {
     assert!(caught.is_some(), "not caught within {limit} ticks");
 }
 
+/// M-09 regression: a predator that is faster than its prey never gives up a chase while
+/// the prey is in sense range. The speeds are the baseline preset's; forest slows both, so
+/// the gap closes by less than one unit per stuck window, which stuck recovery used to
+/// mistake for being stuck against terrain.
+#[test]
+fn predators_do_not_abandon_prey_they_are_catching_up_with() {
+    let config = quiet_config(false);
+    let forest = format!("{}\n", "f".repeat(128)).repeat(128);
+    let mut s = build(
+        &config,
+        &forest,
+        &[
+            place(Species::Prey, 60.0, 128.0, traits(1.0, 1.0, 20.0), 5.0),
+            place(Species::Predator, 52.0, 128.0, traits(1.6, 1.5, 20.0), 14.0),
+        ],
+    );
+    // 8 units at a closing speed of 0.6 × 0.6 (forest) units per second.
+    let limit = expected_ticks(8.0, 0.6 * 0.6);
+    let mut abandoned_at = None;
+    let caught = run_until(&mut s, limit, |s| {
+        if !captured(s) && s.organisms().goals()[1] != sim::Goal::Hunt {
+            abandoned_at.get_or_insert(s.tick());
+        }
+        captured(s)
+    });
+    assert_eq!(abandoned_at, None, "gave up on prey in plain sight");
+    assert!(caught.is_some(), "not caught within {limit} ticks");
+}
+
 /// T-PRED-6 (b): a faster prey escapes a slower predator for T ticks.
 #[test]
 fn t_pred_6_faster_prey_escapes_slower_predator() {

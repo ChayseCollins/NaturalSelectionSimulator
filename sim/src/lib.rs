@@ -1107,7 +1107,10 @@ impl Simulation {
                 continue;
             };
             let o = &mut self.organisms;
-            if arrived || distance + nav.stuck_min_progress <= o.best_distance[i] {
+            // Prey that run away keep the distance from shrinking, but they are not an
+            // obstacle: a hunter counts as stuck only while terrain holds it up.
+            let free_chase = goal == Goal::Hunt && !blocked;
+            if arrived || free_chase || distance + nav.stuck_min_progress <= o.best_distance[i] {
                 o.best_distance[i] = if arrived { 0.0 } else { distance };
                 o.progress_tick[i] = self.tick;
             } else if self.tick - o.progress_tick[i] >= u64::from(nav.stuck_window) {

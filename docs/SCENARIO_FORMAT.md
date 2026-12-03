@@ -12,7 +12,10 @@ The app saves and loads them in its **Scenarios…** window (the `scenarios/` fo
 - **Out-of-range values are rejected** with the field's path and its allowed range (for example `predation.size_ratio = 50 is outside the range 0.1 to 10`). Nothing is silently corrected.
 - **Seeds** are TOML integers, so they are at most 9,223,372,036,854,775,807.
 - **Save-then-load is lossless.** Floats are written in their shortest exact form (T-SCN-1).
+- **The defaults are balanced:** the energy, food, mutation, reproduction, predation and trait values match the baseline preset (except that food starts full), so a short file still gives a world where both species can last.
 - An invalid file never changes the running simulation (M-16).
+- **Valid but risky settings load normally.** The app's parameter panel warns when they would wipe out a species, for example predators too small to eat the prey.
+- **Values "per tick" and "per cell" depend on the tick rate and cell size.** Changing `ticks_per_second` or `world.cell_size` therefore also changes how much food there is and how fast prey eat. Adjust the `[food]` values with them.
 
 ## Top level
 
@@ -52,7 +55,7 @@ Cross-field rule: `rock_level − water_level ≥ 0.2`, so at least 20% of the m
 | Key | Meaning | Range | Default |
 | --- | --- | --- | --- |
 | `max_per_cell` | Food a fully fertile cell holds at abundance 1 | 0.01 – 100 | 1 |
-| `regrowth_per_tick` | Food regrown per tick, up to the cap | 0 – 100 | 0.002 |
+| `regrowth_per_tick` | Food regrown per tick, up to the cap | 0 – 100 | 0.0012 |
 | `abundance` | Multiplier on every cell's cap | 0 – 10 | 1 |
 | `initial_fraction` | Starting food as a fraction of each cap | 0 – 1 | 1 |
 | `intake_per_tick` | Most food one prey eats per tick | 0 – 100 | 0.05 |
@@ -62,10 +65,10 @@ Cross-field rule: `rock_level − water_level ≥ 0.2`, so at least 20% of the m
 
 | Key | Meaning | Range | Default |
 | --- | --- | --- | --- |
-| `capacity` | Energy capacity per unit of size | 0.1 – 1,000 | 10 |
-| `base` | Cost of living | 0 – 10 | 0.01 |
+| `capacity` | Energy capacity per unit of size | 0.1 – 1,000 | 30 |
+| `base` | Cost of living | 0 – 10 | 0.03 |
 | `size` | Maintenance per unit of size | 0 – 10 | 0.02 |
-| `move` | Movement: × effort × size × speed² | 0 – 10 | 0.01 |
+| `move` | Movement: × effort × size × speed² | 0 – 10 | 0.02 |
 | `sense` | Sensing per unit of sense range | 0 – 10 | 0.001 |
 
 ## `[mutation]`
@@ -73,15 +76,15 @@ Cross-field rule: `rock_level − water_level ≥ 0.2`, so at least 20% of the m
 | Key | Meaning | Range | Default |
 | --- | --- | --- | --- |
 | `probability` | Chance each trait of an offspring mutates | 0 – 1 | 0.1 |
-| `magnitude` | σ: a mutated value is multiplied by 1 + N(0, σ) | 0 – 1 | 0.05 |
+| `magnitude` | σ: a mutated value is multiplied by 1 + N(0, σ) | 0 – 1 | 0.04 |
 
 ## `[reproduction]`
 
 | Key | Meaning | Range | Default |
 | --- | --- | --- | --- |
 | `threshold` | Reproduce at this fraction of capacity | 0.1 – 1 | 0.8 |
-| `offspring_energy_fraction` | Offspring energy, fraction of its capacity | 0.01 – 1 | 0.3 |
-| `overhead` | Energy lost per birth | 0 – 100 | 0.5 |
+| `offspring_energy_fraction` | Offspring energy, fraction of its capacity | 0.01 – 1 | 0.5 |
+| `overhead` | Energy lost per birth | 0 – 100 | 3 |
 | `spawn_radius` | Offspring placed within this distance | 0 – 32 | 2 |
 
 ## `[species.prey]` and `[species.predator]`
@@ -90,9 +93,9 @@ Cross-field rule: `rock_level − water_level ≥ 0.2`, so at least 20% of the m
 | --- | --- | --- | --- |
 | `start` | `{ count = N }` or `{ density = D }` (per 1,000 passable cells) | count 0 – 150,000; density 0 – 1,000 | density 40 / density 4 |
 | `start_energy_fraction` | Starting energy, fraction of capacity | 0.01 – 1 | 0.5 / 0.5 |
-| `speed` | `{ mean, spread }` | mean 0.1 – 5; spread 0 – 4.9 | 1.0, 0.1 / 1.2, 0.1 |
+| `speed` | `{ mean, spread }` | mean 0.1 – 5; spread 0 – 4.9 | 1.0, 0.1 / 1.4, 0.1 |
 | `size` | `{ mean, spread }` | mean 0.2 – 5; spread 0 – 4.8 | 1.0, 0.1 / 1.5, 0.1 |
-| `sense` | `{ mean, spread }` | mean 1 – 50; spread 0 – 49 | 10, 1 / 14, 1 |
+| `sense` | `{ mean, spread }` | mean 1 – 50; spread 0 – 49 | 10, 1 / 18, 1 |
 | `max_age_seconds` | Death from old age (S-02); 0 = off | 0 – 100,000 | 0 |
 
 Cross-field rule: a starting count may not exceed `population_cap`, and the resolved starting populations together may not exceed it either.
@@ -103,8 +106,8 @@ Cross-field rule: a starting count may not exceed `population_cap`, and the reso
 | --- | --- | --- | --- |
 | `size_ratio` | Predator size must be ≥ ratio × prey size | 0.1 – 10 | 1.2 |
 | `capture_radius` | Capture distance | 0.1 – 16 | 1 |
-| `efficiency` | Share of the prey's energy content gained | 0 – 1 | 0.6 |
-| `content` | Prey energy content per unit of size | 0 – 1,000 | 10 |
+| `efficiency` | Share of the prey's energy content gained | 0 – 1 | 0.8 |
+| `content` | Prey energy content per unit of size | 0 – 1,000 | 7.5 |
 
 ## `[behavior]`
 

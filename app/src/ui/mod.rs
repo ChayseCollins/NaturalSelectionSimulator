@@ -5,6 +5,8 @@
 //! These functions only read the simulation and call the session's public operations
 //! (play, pause, step, reset, load); they never change simulation state directly.
 
+#[cfg(test)]
+mod audit;
 pub mod charts;
 pub mod controls;
 pub mod inspector;
@@ -137,6 +139,15 @@ impl UiState {
     }
 }
 
+impl UiState {
+    /// Shows why a start or reset was refused, or clears the last message.
+    pub fn report(&mut self, result: Result<(), Vec<sim::ValidationError>>) {
+        self.params_notice = result
+            .err()
+            .map(|errors| Notice::error(controls::join_errors(&errors)));
+    }
+}
+
 /// egui color of a species.
 pub fn species_color(species: Species) -> Color32 {
     rgb(render::species_rgb(species))
@@ -176,6 +187,11 @@ pub fn group_digits(value: u64) -> String {
 
 /// A slider bound to a float parameter's `limits` range (I-07: ranges come from `limits`),
 /// so the UI cannot enter an out-of-range value (T-VAL-3).
+///
+/// The parameter is written only when the user changes it. egui sliders with a decimal
+/// limit round their value every time they are drawn, which must never reach the scenario.
+/// Parameters whose usual value is tiny compared with their range get a logarithmic scale,
+/// so small values can be reached.
 pub fn float_slider(
     ui: &mut egui::Ui,
     label: &str,
@@ -183,31 +199,65 @@ pub fn float_slider(
     limits: sim::limits::FloatLimits,
     hover: &str,
 ) -> egui::Response {
-    ui.horizontal(|ui| {
-        let response = ui.add(
-            egui::Slider::new(value, limits.min..=limits.max)
-                .clamping(egui::SliderClamping::Always)
-                .smart_aim(true)
-                .max_decimals(display_decimals(limits))
-                .text(label),
-        );
-        response.on_hover_text(hover)
-    })
-    .inner
+    let mut edited = *value;
+    let response = ui
+        .horizontal(|ui| {
+            ui.add(
+                egui::Slider::new(&mut edited, limits.min..=limits.max)
+                    .logarithmic(limits.max > 50.0 * limits.default)
+                    .smallest_positive(f64::from(limits.max) * 1e-6)
+                    .custom_formatter(exact)
+                    .text(label),
+            )
+            .on_hover_text(hover)
+        })
+        .inner;
+    if response.changed() {
+        *value = edited.clamp(limits.min, limits.max);
+    }
+    response
 }
 
-/// Decimals shown for a range: fewer for wide ranges.
-fn display_decimals(limits: sim::limits::FloatLimits) -> usize {
-    let span = limits.max - limits.min;
-    if span >= 100.0 {
-        1
-    } else if span >= 10.0 {
-        2
-    } else if span >= 1.0 {
-        3
-    } else {
-        4
-    }
+/// The exact value, in its shortest form. Number boxes write back the text they show when
+/// they lose focus, so a rounded display would round the parameter.
+fn exact(value: f64, _decimals: std::ops::RangeInclusive<usize>) -> String {
+    (value as f32).to_string()
+}
+
+/// A number box bound to a float parameter's `limits` range.
+pub fn float_drag(
+    ui: &mut egui::Ui,
+    value: &mut f32,
+    limits: sim::limits::FloatLimits,
+) -> egui::Response {
+    ui.add(
+        egui::DragValue::new(value)
+            .range(limits.min..=limits.max)
+            .speed(f64::from(limits.max - limits.min) / 500.0)
+            .custom_formatter(exact),
+    )
+}
+
+/// A seed as plain text: egui's number boxes hold an `f64`, which cannot represent every
+/// seed, so they would change large ones.
+pub fn seed_editor(ui: &mut egui::Ui, label: &str, seed: &mut u64) {
+    ui.horizontal(|ui| {
+        let mut text = seed.to_string();
+        let edit = egui::TextEdit::singleline(&mut text)
+            .id_salt(label)
+            .desired_width(130.0);
+        if ui.add(edit).changed() {
+            let digits: String = text.chars().filter(char::is_ascii_digit).collect();
+            if digits.is_empty() {
+                *seed = 0;
+            } else if let Ok(value) = digits.parse::<u64>()
+                && value <= sim::limits::SEED.max
+            {
+                *seed = value;
+            }
+        }
+        ui.label(label);
+    });
 }
 
 /// A drag value bound to an integer parameter's `limits` range.

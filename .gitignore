@@ -1,5 +1,6 @@
 # Rust / Cargo build output (Cargo.lock is committed: the workspace builds binaries)
 /target/
+/dist/
 **/*.rs.bk
 *.pdb
 

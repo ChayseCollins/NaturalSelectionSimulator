@@ -112,7 +112,7 @@ pub fn species_rgb(species: Species) -> [f32; 3] {
 /// ramp color, at or above `high` the last (P).
 pub fn trait_display_range(id: TraitId) -> (f32, f32) {
     match id {
-        TraitId::Speed => (0.5, 2.5),
+        TraitId::Speed => (0.5, 5.0),
         TraitId::Size => (0.5, 2.5),
         TraitId::Sense => (5.0, 25.0),
     }
@@ -306,7 +306,7 @@ mod tests {
             PREDATOR_RGB
         );
         let slow = organism_rgb(ColorBy::Trait(TraitId::Speed), Species::Prey, 0.5);
-        let fast = organism_rgb(ColorBy::Trait(TraitId::Speed), Species::Prey, 2.5);
+        let fast = organism_rgb(ColorBy::Trait(TraitId::Speed), Species::Prey, 5.0);
         assert_eq!(slow, ramp(0.0));
         assert_eq!(fast, ramp(1.0));
         assert_ne!(slow, fast);

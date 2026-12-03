@@ -95,18 +95,32 @@ impl Session {
         self.driver.pause();
     }
 
-    pub fn toggle_play(&mut self) {
+    /// The Play/Pause button. Starting a run at tick 0 first applies pending parameter
+    /// changes (SCOPE 7.3: they apply on Start or Reset); an invalid draft does not start.
+    pub fn toggle_play(&mut self) -> Result<(), Vec<ValidationError>> {
         if self.driver.is_paused() {
+            self.apply_before_start()?;
             self.play();
         } else {
             self.pause();
         }
+        Ok(())
     }
 
-    /// Runs exactly one tick and pauses (T-FT-3).
-    pub fn step_once(&mut self) {
+    /// Runs exactly one tick and pauses (T-FT-3). Like Play, the first tick applies
+    /// pending parameter changes.
+    pub fn step_once(&mut self) -> Result<(), Vec<ValidationError>> {
+        self.apply_before_start()?;
         self.driver.single_step(&mut self.simulation);
         self.request(SyncRequest::Update);
+        Ok(())
+    }
+
+    fn apply_before_start(&mut self) -> Result<(), Vec<ValidationError>> {
+        if self.simulation.tick() == 0 && self.has_pending_changes() {
+            self.reset()?;
+        }
+        Ok(())
     }
 
     /// Changes the requested speed; the driver clears its backlog.
@@ -166,9 +180,26 @@ impl Session {
         }
     }
 
-    /// Whether the draft differs from what is running.
+    /// Whether the draft would run differently from the running simulation. Its name,
+    /// description, learning goal and suggested seed do not affect a run.
     pub fn has_pending_changes(&self) -> bool {
-        self.draft != self.applied || self.draft_seed != self.run_seed
+        let running = ScenarioConfig {
+            name: self.draft.name.clone(),
+            description: self.draft.description.clone(),
+            learning_goal: self.draft.learning_goal.clone(),
+            seed: self.draft.seed,
+            ..self.applied.clone()
+        };
+        self.draft != running || self.draft_seed != self.run_seed
+    }
+
+    /// The draft as a scenario to save or share. If it carries a run seed, that is the
+    /// seed now shown in the panel.
+    pub fn draft_to_save(&self) -> ScenarioConfig {
+        ScenarioConfig {
+            seed: self.draft.seed.map(|_| self.draft_seed),
+            ..self.draft.clone()
+        }
     }
 
     /// Validation problems of the draft (empty when it can be applied).
@@ -314,10 +345,10 @@ mod tests {
     fn step_runs_exactly_one_tick_and_pauses() {
         let mut s = session();
         s.play();
-        s.step_once();
+        s.step_once().expect("valid");
         assert_eq!(s.simulation().tick(), 1);
         assert!(s.driver().is_paused());
-        s.step_once();
+        s.step_once().expect("valid");
         assert_eq!(s.simulation().tick(), 2);
     }
 
@@ -401,6 +432,31 @@ mod tests {
         );
         s.revert_draft();
         assert!(!s.has_pending_changes());
+    }
+
+    /// SCOPE 7.3: changes apply on Start. Pressing Play on a fresh run uses the edited
+    /// values; mid-run they wait for Reset; an invalid draft does not start.
+    #[test]
+    fn starting_a_fresh_run_applies_the_edited_parameters() {
+        let mut s = session();
+        s.draft.predation.capture_radius = 3.0;
+        s.toggle_play().expect("valid");
+        assert!(!s.driver().is_paused());
+        assert_eq!(s.simulation().config().predation.capture_radius, 3.0);
+
+        s.frame(THIRTIETH, no_work);
+        s.toggle_play().expect("pause");
+        s.draft.predation.capture_radius = 4.0;
+        s.toggle_play().expect("resume");
+        assert_eq!(s.simulation().config().predation.capture_radius, 3.0);
+        assert!(s.simulation().tick() > 0, "resuming never restarts the run");
+
+        s.pause();
+        s.revert_draft();
+        s.reset().expect("valid");
+        s.draft.mutation.probability = 7.0;
+        assert!(s.toggle_play().is_err());
+        assert!(s.driver().is_paused(), "an invalid draft does not start");
     }
 
     #[test]

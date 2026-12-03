@@ -4,7 +4,7 @@ This document gives the benchmark procedure of [SCOPE.md](../SCOPE.md) Section 1
 
 ## Tiers and scenarios
 
-The benchmark scenarios are committed in [`bench/scenarios/`](../bench/scenarios). They use the baseline model at each tier's size, with run seed 1 (SCOPE 10.4):
+The benchmark scenarios are committed in [`bench/scenarios/`](../bench/scenarios). They use the baseline model as of 2026-11-12 at each tier's size, with run seed 1 (SCOPE 10.4):
 
 | Tier | File | World | Terrain grid | Spatial grid | Terrain seed | Prey | Predators | Required speed |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- |

@@ -443,10 +443,10 @@ fn keyboard_input(
 ) {
     let state = &mut ui_state.0;
     if keys.just_pressed(KeyCode::Space) {
-        session.0.toggle_play();
+        state.report(session.0.toggle_play());
     }
     if keys.just_pressed(KeyCode::Period) {
-        session.0.step_once();
+        state.report(session.0.step_once());
     }
     if keys.just_pressed(KeyCode::Home) {
         state.fit_requested = true;

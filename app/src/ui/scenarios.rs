@@ -113,9 +113,6 @@ pub fn window(ctx: &egui::Context, session: &mut Session, state: &mut UiState) {
                 {
                     session.draft.seed = remember.then_some(session.draft_seed);
                 }
-                if let Some(seed) = &mut session.draft.seed {
-                    *seed = session.draft_seed;
-                }
             });
             if !editable {
                 ui.small("Pause to edit.");
@@ -158,7 +155,7 @@ pub fn window(ctx: &egui::Context, session: &mut Session, state: &mut UiState) {
                     .on_hover_text("Writes the parameters shown in the left panel, including unapplied changes")
                     .clicked()
                 {
-                    state.scenario_notice = Some(match write_scenario(&path, &session.draft) {
+                    state.scenario_notice = Some(match write_scenario(&path, &session.draft_to_save()) {
                         Ok(()) => {
                             refresh_files(state);
                             Notice::ok(format!("Saved {}. Share this file to share the scenario.", path.display()))
@@ -175,7 +172,7 @@ pub fn window(ctx: &egui::Context, session: &mut Session, state: &mut UiState) {
                         .on_hover_text("Copies the scenario as TOML text, for email or chat")
                         .clicked()
                     {
-                        state.scenario_notice = Some(match session.draft.to_toml_string() {
+                        state.scenario_notice = Some(match session.draft_to_save().to_toml_string() {
                             Ok(text) => {
                                 ui.ctx().copy_text(text);
                                 Notice::ok("Copied the scenario text to the clipboard.")

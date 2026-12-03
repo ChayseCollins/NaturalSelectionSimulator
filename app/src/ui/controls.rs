@@ -84,14 +84,14 @@ pub fn top_bar(ui: &mut egui::Ui, session: &mut Session, state: &mut UiState) {
             .on_hover_text("Space")
             .clicked()
         {
-            session.toggle_play();
+            state.report(session.toggle_play());
         }
         if ui
             .button("Step")
             .on_hover_text("Run exactly one tick (.)")
             .clicked()
         {
-            session.step_once();
+            state.report(session.step_once());
         }
         let reset_tip = if session.has_pending_changes() {
             "Back to tick 0, applying your parameter changes"

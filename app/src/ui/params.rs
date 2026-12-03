@@ -11,7 +11,7 @@ use sim::{FamineConfig, ScenarioConfig, SpeciesConfig, StartPopulation, TraitId}
 use crate::session::Session;
 
 use super::controls::join_errors;
-use super::{ERROR, Notice, UiState, WARNING, float_slider, int_drag};
+use super::{ERROR, Notice, UiState, WARNING, float_drag, float_slider, int_drag, seed_editor};
 
 /// Starting population editor: a count, or a density shown with its estimated count.
 fn start_editor(ui: &mut egui::Ui, label: &str, species: &mut SpeciesConfig, passable: usize) {
@@ -46,42 +46,78 @@ fn trait_grid(ui: &mut egui::Ui, config: &mut ScenarioConfig) {
             ui.label(RichText::new("spread").small());
             ui.end_row();
             for id in TraitId::ALL {
-                ui.label(match id {
-                    TraitId::Speed => "Speed",
-                    TraitId::Size => "Size",
-                    TraitId::Sense => "Sense",
-                });
+                match id {
+                    TraitId::Speed => ui.label("Speed"),
+                    TraitId::Size => ui.label("Size"),
+                    TraitId::Sense => ui.label("Sense range").on_hover_text(
+                        "How far it notices food, predators and prey. For predators this is \
+                         the hunting range. A longer range costs more energy.",
+                    ),
+                };
                 for species in [&mut config.species.prey, &mut config.species.predator] {
                     let start = species.trait_start_mut(id);
-                    let range = id.range();
-                    let spread = id.spread_range();
-                    ui.add(
-                        egui::DragValue::new(&mut start.mean)
-                            .range(range.min..=range.max)
-                            .speed(f64::from(range.max - range.min) / 500.0)
-                            .max_decimals(2),
-                    );
-                    ui.add(
-                        egui::DragValue::new(&mut start.spread)
-                            .range(spread.min..=spread.max)
-                            .speed(f64::from(spread.max - spread.min) / 1000.0)
-                            .max_decimals(2),
-                    );
+                    float_drag(ui, &mut start.mean, id.range());
+                    float_drag(ui, &mut start.spread, id.spread_range());
                 }
                 ui.end_row();
             }
         });
 }
 
-fn seed_editor(ui: &mut egui::Ui, label: &str, seed: &mut u64) {
-    ui.horizontal(|ui| {
-        ui.add(
-            egui::DragValue::new(seed)
-                .range(0..=limits::SEED.max)
-                .speed(1.0),
-        );
-        ui.label(label);
-    });
+/// The essential Advanced set (SCOPE 7.3).
+fn advanced_parameters(ui: &mut egui::Ui, draft: &mut ScenarioConfig, current_terrain_seed: u64) {
+    ui.label(RichText::new("Starting traits").strong());
+    trait_grid(ui, draft);
+    ui.label(RichText::new("Mutation").strong());
+    float_slider(
+        ui,
+        "probability",
+        &mut draft.mutation.probability,
+        limits::MUTATION_PROBABILITY,
+        "Chance each trait of an offspring mutates",
+    );
+    float_slider(
+        ui,
+        "magnitude (σ)",
+        &mut draft.mutation.magnitude,
+        limits::MUTATION_MAGNITUDE,
+        "A mutated value is multiplied by 1 + N(0, σ)",
+    );
+    ui.label(RichText::new("Predators").strong());
+    float_slider(
+        ui,
+        "size ratio",
+        &mut draft.predation.size_ratio,
+        limits::SIZE_RATIO,
+        "A predator can eat a prey only if its size ≥ ratio × prey size",
+    );
+    float_slider(
+        ui,
+        "capture radius",
+        &mut draft.predation.capture_radius,
+        limits::CAPTURE_RADIUS,
+        "Capture distance in world units",
+    );
+    ui.weak("Hunting range is the predators' Sense range, above.");
+    ui.label(RichText::new("Terrain").strong());
+    let mut fixed = draft.terrain.seed.is_some();
+    if ui
+        .checkbox(&mut fixed, "Fixed terrain seed")
+        .on_hover_text("Off: the map changes with the run seed")
+        .changed()
+    {
+        draft.terrain.seed = fixed.then_some(current_terrain_seed);
+    }
+    if let Some(seed) = &mut draft.terrain.seed {
+        seed_editor(ui, "terrain seed", seed);
+    }
+    float_slider(
+        ui,
+        "water level",
+        &mut draft.terrain.water_level,
+        limits::WATER_LEVEL,
+        "Share of the map under water",
+    );
 }
 
 /// Every parameter not in the simple or essential Advanced sets (S-12).
@@ -163,13 +199,6 @@ fn more_parameters(ui: &mut egui::Ui, c: &mut ScenarioConfig) {
     ui.label(RichText::new("Predation").strong());
     float_slider(
         ui,
-        "capture radius",
-        &mut c.predation.capture_radius,
-        limits::CAPTURE_RADIUS,
-        "Capture distance in world units",
-    );
-    float_slider(
-        ui,
         "efficiency",
         &mut c.predation.efficiency,
         limits::EFFICIENCY,
@@ -242,7 +271,7 @@ fn more_parameters(ui: &mut egui::Ui, c: &mut ScenarioConfig) {
         "threat check interval (ticks)",
         &mut c.behavior.threat_interval,
         limits::THREAT_INTERVAL,
-        "Ticks between prey threat checks",
+        "Ticks between prey threat checks; they also check at every decision",
     );
     float_slider(
         ui,
@@ -310,7 +339,8 @@ fn more_parameters(ui: &mut egui::Ui, c: &mut ScenarioConfig) {
     }
     if let Some(f) = &mut c.famine {
         let tps = f64::from(c.ticks_per_second.max(1));
-        let mut minutes = f.at_tick as f64 / tps / 60.0;
+        let shown = (f.at_tick as f64 / tps / 60.0 * 10.0).round() / 10.0;
+        let mut minutes = shown;
         ui.horizontal(|ui| {
             if ui
                 .add(
@@ -321,7 +351,11 @@ fn more_parameters(ui: &mut egui::Ui, c: &mut ScenarioConfig) {
                 )
                 .changed()
             {
-                f.at_tick = ((minutes * 60.0 * tps).round() as u64).min(limits::FAMINE_AT_TICK.max);
+                // The box shows tenths of a minute; only a visible change is an edit.
+                if minutes != shown {
+                    f.at_tick =
+                        ((minutes * 60.0 * tps).round() as u64).min(limits::FAMINE_AT_TICK.max);
+                }
             }
             ui.label("starts at (simulated minutes)");
         });
@@ -340,7 +374,7 @@ pub fn panel(ui: &mut egui::Ui, session: &mut Session, state: &mut UiState) {
     let running = !session.driver().is_paused();
     let passable = session.simulation().terrain().passable_cells().len();
     // Fixing the terrain seed keeps the map currently shown.
-    let current_terrain_seed = session.simulation().terrain_seed().min(limits::SEED.max);
+    let current_terrain_seed = session.simulation().terrain_seed();
     egui::ScrollArea::vertical()
         .auto_shrink([false, false])
         .show(ui, |ui| {
@@ -350,11 +384,12 @@ pub fn panel(ui: &mut egui::Ui, session: &mut Session, state: &mut UiState) {
                 ui.label(RichText::new(goal).italics());
             }
             ui.separator();
-            if running {
-                ui.colored_label(
-                    WARNING,
-                    "Pause to change parameters. Changes apply on Reset.",
-                );
+            if running
+                && ui
+                    .button(RichText::new("⏸ Pause to change parameters").color(WARNING))
+                    .clicked()
+            {
+                session.pause();
             }
             ui.add_enabled_ui(!running, |ui| {
                 let draft = &mut session.draft;
@@ -372,50 +407,7 @@ pub fn panel(ui: &mut egui::Ui, session: &mut Session, state: &mut UiState) {
                 egui::CollapsingHeader::new("Advanced")
                     .default_open(false)
                     .show(ui, |ui| {
-                        ui.label(RichText::new("Starting traits").strong());
-                        trait_grid(ui, draft);
-                        ui.label(RichText::new("Mutation").strong());
-                        float_slider(
-                            ui,
-                            "probability",
-                            &mut draft.mutation.probability,
-                            limits::MUTATION_PROBABILITY,
-                            "Chance each trait of an offspring mutates",
-                        );
-                        float_slider(
-                            ui,
-                            "magnitude (σ)",
-                            &mut draft.mutation.magnitude,
-                            limits::MUTATION_MAGNITUDE,
-                            "A mutated value is multiplied by 1 + N(0, σ)",
-                        );
-                        ui.label(RichText::new("Predators").strong());
-                        float_slider(
-                            ui,
-                            "size ratio",
-                            &mut draft.predation.size_ratio,
-                            limits::SIZE_RATIO,
-                            "A predator can eat a prey only if its size ≥ ratio × prey size",
-                        );
-                        ui.label(RichText::new("Terrain").strong());
-                        let mut fixed = draft.terrain.seed.is_some();
-                        if ui
-                            .checkbox(&mut fixed, "Fixed terrain seed")
-                            .on_hover_text("Off: the map changes with the run seed")
-                            .changed()
-                        {
-                            draft.terrain.seed = fixed.then_some(current_terrain_seed);
-                        }
-                        if let Some(seed) = &mut draft.terrain.seed {
-                            seed_editor(ui, "terrain seed", seed);
-                        }
-                        float_slider(
-                            ui,
-                            "water level",
-                            &mut draft.terrain.water_level,
-                            limits::WATER_LEVEL,
-                            "Share of the map under water",
-                        );
+                        advanced_parameters(ui, draft, current_terrain_seed)
                     });
                 egui::CollapsingHeader::new("More parameters")
                     .default_open(false)
@@ -427,6 +419,11 @@ pub fn panel(ui: &mut egui::Ui, session: &mut Session, state: &mut UiState) {
             let errors = session.draft_errors();
             for error in &errors {
                 ui.colored_label(ERROR, error.to_string());
+            }
+            if errors.is_empty() {
+                for caution in session.draft.cautions() {
+                    ui.colored_label(WARNING, format!("⚠ {caution}"));
+                }
             }
             ui.horizontal(|ui| {
                 let can_apply = !running && errors.is_empty() && session.has_pending_changes();
@@ -457,7 +454,14 @@ pub fn panel(ui: &mut egui::Ui, session: &mut Session, state: &mut UiState) {
                 }
             });
             if session.has_pending_changes() && errors.is_empty() {
-                ui.colored_label(WARNING, "Changes are not applied yet.");
+                ui.colored_label(
+                    WARNING,
+                    if session.simulation().tick() == 0 {
+                        "Press Play to start with these changes."
+                    } else {
+                        "Press \"Apply and reset\" to use these changes. The run starts over."
+                    },
+                );
             }
             if let Some(notice) = &state.params_notice {
                 notice.show(ui);

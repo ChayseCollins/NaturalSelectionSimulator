@@ -39,7 +39,7 @@ Terrain is generated from a **terrain seed** using smooth random noise:
 ## 3. Food (M-07)
 
 - Each cell holds plant food up to a **cap** = fertility × `max_per_cell` × `abundance`. Water and rock never hold food.
-- Food **regrows** by a fixed amount per tick (`regrowth_per_tick`, tuned 0.001) until it reaches the cap.
+- Food **regrows** by a fixed amount per tick (`regrowth_per_tick`, tuned 0.0012) until it reaches the cap.
 - **Prey eat** from the cell they stand in: at most `intake_per_tick` (0.05) food per tick, converted to energy at `energy_per_unit` (1), never beyond their capacity.
   - When several prey share a cell, they eat in storage order: a small, deterministic advantage for older prey.
 - **Predators never eat plants.**
@@ -62,11 +62,11 @@ Starting values for each species are drawn from a normal distribution with the s
 There is one energy formula, shared by both species. Coefficients are per simulated second and set in the scenario's `[energy]` block (tuned):
 
 ```text
-capacity          = capacity_coefficient × size                    (10 × size)
+capacity          = capacity_coefficient × size                    (30 × size)
 cost per second   = base                                           (0.03)
-                  + size_coefficient  × size                       (0.04 × size)
-                  + move_coefficient  × effort × size × speed²     (0.04 × …)
-                  + sense_coefficient × sense range                (0.003 × sense)
+                  + size_coefficient  × size                       (0.02 × size)
+                  + move_coefficient  × effort × size × speed²     (0.02 × …)
+                  + sense_coefficient × sense range                (0.001 × sense)
 ```
 
 - **Effort** is how much of its possible movement an organism actually used this tick:
@@ -80,19 +80,19 @@ cost per second   = base                                           (0.03)
 
 - A predator can eat a prey only if **predator size ≥ size ratio × prey size** (`size_ratio` 1.2).
 - **Capture** happens when an eligible predator is within the capture radius (1 unit) of the prey. Speed matters only through whether contact is made.
-- The predator gains **efficiency × content × prey size** energy (0.8 × 15 × size, tuned), never beyond its capacity.
+- The predator gains **efficiency × content × prey size** energy (0.8 × 7.5 × size, tuned), never beyond its capacity.
 - Predators are handled in order of their IDs. Each captures at most one prey per tick, and each prey is captured at most once. With two predators touching one prey, the older (lower-ID) one wins.
 
 ## 7. Reproduction and inheritance (M-04, SCOPE 6.6)
 
 - When an organism's energy reaches **threshold × capacity** (0.8, P), it produces exactly one offspring that tick.
-  - The parent pays the offspring's starting energy (`offspring_energy_fraction` 0.3 of the **offspring's** capacity) plus a fixed overhead (0.5).
+  - The parent pays the offspring's starting energy (`offspring_energy_fraction` 0.5 of the **offspring's** capacity) plus a fixed overhead (3).
   - A parent that could not pay and keep some energy has no offspring.
 - **The offspring:**
   - is the same species, at full size (no growth stage), age 0;
   - has generation = parent's generation + 1;
   - is placed at a random point within 2 units of the parent. If that point is not passable, it is placed on the parent's own spot.
-- **Inheritance:** each trait is copied from the parent. With probability `probability` (0.1) it mutates: it is multiplied by `1 + N(0, magnitude)` (magnitude 0.05), then clipped to the valid range. This is clonal, asexual inheritance.
+- **Inheritance:** each trait is copied from the parent. With probability `probability` (0.1) it mutates: it is multiplied by `1 + N(0, magnitude)` (magnitude 0.04), then clipped to the valid range. This is clonal, asexual inheritance.
 - **Birth order:** births are processed in order of parent ID, and new IDs follow birth order.
 - **Population safety cap:** the total may not exceed `population_cap` (150,000). At the cap, births are suppressed and the app shows a warning. This is a program safeguard, not biology.
 
@@ -132,7 +132,7 @@ Behavior rules are fixed; only the three traits evolve.
    - It searches only within sense range plus a 16-unit margin, and at most 512 steps per request.
    - All requests share a budget of 4,000 search steps per tick. Requests wait in a fixed queue ordered by request time, then ID.
 3. A route is reused until the goal changes or the organism drifts off it. A predator chasing a moving prey re-plans at most every 15 ticks.
-4. **Stuck recovery.** Progress is measured along the path still to walk (through the remaining route, then to the goal), so walking around a wall counts as progress. An organism whose remaining path has not shortened by 1 unit in 60 ticks (P) re-plans once. If it is still stuck, it marks that target unreachable for 300 ticks (10 s) and picks another, or wanders. Unreachable targets found by the route search are marked the same way.
+4. **Stuck recovery.** Progress is measured along the path still to walk (through the remaining route, then to the goal), so walking around a wall counts as progress. An organism whose remaining path has not shortened by 1 unit in 60 ticks (P) re-plans once. If it is still stuck, it marks that target unreachable for 300 ticks (10 s) and picks another, or wanders. Unreachable targets found by the route search are marked the same way. A predator chasing prey counts as stuck only while terrain is holding it up: prey that keep running are not an obstacle, so a predator does not give up on prey it can still sense.
 5. **Fleeing** is straight away from the predator, with wall sliding. Fleeing prey can be cornered against water, rock or the world edge.
 6. A blocked wanderer turns by a fixed angle (no randomness), so wanderers do not press against walls.
 7. **Senses ignore walls.** An organism can see food or prey across a lake (no line of sight, W-10).
@@ -189,10 +189,10 @@ Behavior rules are fixed; only the three traits evolve.
 
 The baseline preset is described here as measured with `headless`, seeds 1 to 5, 180,000 ticks (100 simulated minutes, which is 10 real minutes at 10×). The exact numbers are in the README's balancing record.
 
-- **Early on:** prey grow from 2,000 to roughly 3,000 and predators from 150 to several hundred, with thousands of successful predations.
-- **While predators are present:** prey speed rises (faster prey escape), and predator speed rises too: an arms race. In four of the five measured seeds, predators eventually pay so much for their speed that they die out, after about 45 to 63 simulated minutes; in the fifth they persist through all 100 minutes.
-- **After the predators are gone:** selection relaxes. Prey sense range falls because sensing costs energy and there is nothing left to flee from, prey shrink because small bodies are cheaper, and the prey population grows.
-- Prey pass roughly 100 generations in 100 simulated minutes.
+- **Early on:** prey grow from 2,000 to roughly 4,000. Predators grow from 150 to about 800 by minute 10, then decline as prey become scarcer.
+- **While predators are present:** prey speed rises (faster prey escape), and predator speed rises too: an arms race. The running costs of speed slowly lower the number of predators, but in all five measured seeds both species are still alive after 100 simulated minutes, with 35 to 175 predators.
+- **Prey stay plentiful:** usually 2,500 to 5,000, and up to about 8,000 when predators are few.
+- Prey pass roughly 110 to 135 generations in 100 simulated minutes.
 
 Different seeds give different details. A trait that barely moves is not evidence that selection is absent: the starting traits may already suit the environment, which is why selection is verified directly by the mechanism tests (SCOPE 15.3).
 

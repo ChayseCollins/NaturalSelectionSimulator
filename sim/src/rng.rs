@@ -11,7 +11,7 @@
 //! - `base_seed` is the resolved terrain seed for the terrain domain and the run seed for
 //!   the initial-population, behavior and mutation domains.
 //! - An omitted terrain seed is the first SplitMix64 output from state
-//!   `run_seed XOR TERRAIN_SEED_FROM_RUN_SEED`.
+//!   `run_seed XOR TERRAIN_SEED_FROM_RUN_SEED`, with its top bit cleared.
 
 use rand_chacha::ChaCha8Rng;
 use rand_core::{Rng, SeedableRng};
@@ -62,10 +62,11 @@ impl RandomDomains {
     }
 }
 
-/// Terrain seed used when the configuration omits one (SCOPE 6.10).
+/// Terrain seed used when the configuration omits one (SCOPE 6.10). The top bit is cleared
+/// so the seed fits a scenario file (`limits::SEED`) and the map can be saved.
 pub(crate) fn derive_terrain_seed(run_seed: u64) -> u64 {
     let mut state = run_seed ^ TERRAIN_SEED_FROM_RUN_SEED;
-    splitmix64_next(&mut state)
+    splitmix64_next(&mut state) & crate::limits::SEED.max
 }
 
 fn domain_rng(base_seed: u64, domain: u64) -> ChaCha8Rng {

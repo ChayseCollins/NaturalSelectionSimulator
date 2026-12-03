@@ -6,7 +6,19 @@ A Rust desktop application that simulates natural selection among prey and preda
 - **Scenario file format:** [docs/SCENARIO_FORMAT.md](docs/SCENARIO_FORMAT.md)
 - **Benchmarks:** [docs/BENCHMARKS.md](docs/BENCHMARKS.md)
 
-## Quick start
+## Install on Windows (no Rust needed)
+
+1. Download `NaturalSelectionSimulator-<version>-windows.zip` from the repository's **Releases** page (or get it from whoever shared it).
+2. Right-click it, choose **Extract All…**, and open the extracted folder.
+3. Double-click **app.exe**. If Windows shows "Windows protected your PC", choose **More info**, then **Run anyway**; the program is not code-signed.
+
+**To make that zip** (developers): run this in PowerShell from the project folder, then attach `dist\NaturalSelectionSimulator-<version>-windows.zip` to the GitHub release.
+
+```powershell
+powershell -ExecutionPolicy Bypass -File scripts\package-windows.ps1
+```
+
+## Quick start (from source)
 
 From the project folder, in PowerShell on Windows or in a WSL2 terminal:
 
@@ -43,7 +55,7 @@ Implemented on 2026-11-12, ahead of the weekly plan. Automated tests pass; the m
 | M-16 Scenario files | Done: TOML load and save, scenario browser and typed path, `format_version`, validation naming the field. T-SCN-1 to 3 |
 | M-17 `headless run` | Done: `--scenario`, JSON `--out` with every X4 field and per-species births, deaths and predations. T-HL-1, T-HL-3, T-HL-6 (should: T-HL-4) |
 | M-18 Performance | `headless bench` (frozen and ecological modes, JSON, phase timers with `--features profile`) and the in-app overlay (F3) are done. Development-machine results are in [BENCHMARKS.md](docs/BENCHMARKS.md); reference-machine measurements are pending |
-| M-19 Builds | WSL2 build and tests done. Windows build and run on the reference machine pending |
+| M-19 Builds | WSL2 build and tests done. Native Windows build done on the development machine with the pinned MSVC toolchain; `scripts/package-windows.ps1` makes a no-install zip. Run on the reference machine pending |
 | M-20 Documentation | Done: MODEL.md, SCENARIO_FORMAT.md, BENCHMARKS.md |
 | M-21 CSV export | Done; predator, birth, predation and generation columns appended after the fixed Week 1 columns |
 | S-01 Famine | Done (scenario block, UI and preset) |
@@ -85,13 +97,15 @@ The app opens the **baseline classroom preset**, paused at tick 0, in a 1600 × 
   - a collapsed **More parameters** section with everything else;
   - the run seed.
 
-  Edits apply on **Apply and reset** (or Reset). The panel is read-only while running. Ranges come from `sim::limits`, and invalid combinations are listed in red.
+  Edits apply when you press Play on a fresh run, or on **Apply and reset** (or Reset) later. The panel is read-only while running. Ranges come from `sim::limits`, and invalid combinations are listed in red.
 - **Inspector (right):**
   - the clicked organism: species, ID, generation, age, energy bar, goal, terrain, and its traits beside the species mean;
   - population numbers: alive, mean and maximum generation, births, deaths by cause, predations;
   - the legend.
 - **Charts (bottom):** population per species, and a selectable chart of mean speed, size, sense range or generation, against simulated minutes.
 - **Status bar:** run state; requested and achieved speed; tick, simulated time and seed; the state hash (shown while paused); the backlog when behind; extinction notices; the population-cap warning.
+
+**Speed never changes the results.** The same scenario, seed and tick give the same state at any speed. Speed only decides how much simulated time passes: if the computer can't keep up, "10×" covers less than 10 simulated minutes per real minute. So compare two runs at the same **Tick**, not after the same real time. Paused at the same tick, they show the same hash.
 
 **Controls:**
 
@@ -165,28 +179,38 @@ cargo run --release -p headless -- experiment --seeds 1-5 --ticks 180000 --out e
 
 The baseline preset was tuned with `headless` runs (P values; Q13). The changes from the SCOPE 8 illustrative values:
 
-- energy: `base` 0.03, `size` 0.04, `move` 0.04, `sense` 0.003;
-- predator speed mean 1.6;
-- predation: efficiency 0.8, content 15;
-- food: regrowth 0.001, starting fraction 0.5;
+- energy: `capacity` 30, `base` 0.03, `move` 0.02 (`size` 0.02 and `sense` 0.001 are unchanged);
+- predators: speed mean 1.4, sense range mean 18;
+- predation: efficiency 0.8, content 7.5;
+- reproduction: offspring energy fraction 0.5, overhead 3;
+- mutation: magnitude 0.04;
+- food: regrowth 0.0012, starting fraction 0.5;
 - terrain: water level 0.25, rock level 0.88;
 - start counts: 2,000 prey and 150 predators.
 
-Earlier candidates and why they were rejected:
+Rebalanced twice on 2026-12-03:
 
-- **SCOPE 8's illustrative values:** predators starved within 24 s, because a 1.2 versus 1.0 speed edge closes a chase at only 0.2 units/s.
-- **`move` 0.06:** predators persisted 25 to 38 simulated minutes.
-- **Higher capture efficiency, or cheaper reproduction:** predators died out sooner than with the adopted values.
+1. After a tester reported predators that "wandered around and starved". With the November values a predator lived 23 seconds on average and 41% starved in the first minute.
+2. For survival in varied scenarios. Predators still faded over an hour, because both species evolved to run faster (which costs energy) while prey evolved smaller bodies (which feed a predator less). About 280 combinations were searched on a small world, and the best were stress-tested.
+
+**Survival survey:** 31 scenarios (food, famine, terrain, world size, starting numbers, traits, mutation) for 60 simulated minutes on seeds 1 and 2.
+
+| | Before | Now |
+| --- | --- | --- |
+| Runs where prey died out | 0 of 62 | 0 of 62 |
+| Runs where predators died out | 9 of 62 | 1 of 62 (a famine that cuts food to 15%) |
+
+Predators also came close to dying out (3 or fewer left at minute 60) in the other severe-famine run and in one run with prey 60% faster than normal. A 1,024 × 1,024 world reaches the presets' 20,000 population cap.
 
 **E2 counted conditions:** `headless run --seed N --ticks 180000` (10 minutes at 10×), seeds 1 to 5, with the final code and preset:
 
-| Seed | Crash / cap | Prey max generation | Prey births | Successful predations | Predators extinct at | Final state hash |
+| Seed | Crash / cap | Prey max generation | Prey births | Successful predations | Alive at the end (prey / predators) | Final state hash |
 | --- | --- | --- | --- | --- | --- | --- |
-| 1 | no / no | 239 | 458,109 | 293,236 | survived | `0xdbe5d284ce82f37e` |
-| 2 | no / no | 167 | 252,875 | 38,595 | 62.6 min | `0xf55c0fadf5080432` |
-| 3 | no / no | 162 | 242,324 | 47,116 | 58.7 min | `0x669fe51b6384084a` |
-| 4 | no / no | 167 | 297,630 | 38,451 | 44.9 min | `0x5fa44170f8522d15` |
-| 5 | no / no | 164 | 241,614 | 38,939 | 46.9 min | `0x6b7512df28d6bbbd` |
+| 1 | no / no | 109 | 95,018 | 81,267 | 3,165 / 175 | `0x7a834c3048ccdef3` |
+| 2 | no / no | 118 | 124,305 | 71,005 | 8,332 / 89 | `0xf710de952bb718ac` |
+| 3 | no / no | 124 | 109,075 | 83,159 | 4,295 / 74 | `0x5363b7b714c7d517` |
+| 4 | no / no | 129 | 106,866 | 87,646 | 3,936 / 113 | `0x9a4103c584d9b09e` |
+| 5 | no / no | 135 | 93,340 | 70,708 | 4,865 / 35 | `0x81b9bd03aa1d9cca` |
 
 All five seeds meet the counted conditions:
 
@@ -197,10 +221,9 @@ All five seeds meet the counted conditions:
 
 **What a run shows:**
 
-- An arms race while predators exist: mean prey speed rises from about 1.0 to about 1.5, and predator speed from 1.6 to about 2.7.
-- In four of the five seeds, predators die out after about 45 to 63 simulated minutes; in seed 1 they persist through all 100 minutes.
-- After that, relaxed selection: prey sense range falls toward the minimum, and prey shrink.
-- Prey numbers then grow to about 10,000 by minute 100, so achieved speed late in a 10× run depends on the machine.
+- Predators hunting from the first seconds. They peak at about 800 around minute 10, then slowly decline, to between 35 and 175 after 100 minutes.
+- An arms race: over 100 minutes mean prey speed rises from about 1.0 to between 1.9 and 2.6, and predators speed up too.
+- Both species alive after 100 minutes in all five seeds.
 
 The chart and inspector parts of E2 need the manual teacher-flow check.
 
@@ -239,11 +262,11 @@ cargo build --release --workspace -j 2
 cargo test -p sim --release -- --ignored    # weekly: the full tier-M navigation run (T-NAV-7)
 ```
 
-The suite has **259 tests** plus one ignored weekly test, and runs in about 40 s once compiled:
+The suite has **271 tests** plus one ignored weekly test, and runs in about 40 s once compiled:
 
-- 164 in `sim`: 142 unit and 22 integration (determinism 2, navigation 6 plus 1 ignored, predation mechanisms 5, scenarios 5, terrain 4).
+- 169 in `sim`: 144 unit and 25 integration (determinism 2, navigation 6 plus 1 ignored, predation mechanisms 6, scenarios 7, terrain 4).
 - 49 in `headless`: 32 unit and 17 process-level.
-- 46 in `app`: library tests for the driver, session, camera, rendering, presets, charts, scenario files, frame statistics and T-DET-4.
+- 53 in `app`: library tests for the driver, session, every on-screen control (operated with a simulated mouse), camera, rendering, presets, charts, scenario files, frame statistics and T-DET-4.
 
 To run only the tests for one SCOPE area:
 
@@ -331,3 +354,13 @@ cargo tree -p headless
 | 2026-11-12 | CSV: 11 columns appended after the fixed Week 1 columns (predator population and means, births, predations, predator starvation, maximum generations). The Week 1 columns are unchanged and still describe prey. |
 | 2026-11-12 | App "New seed" picks a seed from 1 to 999,999 using the clock; the app may read the clock, and the seed is shown and reproducible. |
 | 2026-11-12 | Should-haves S-01, S-02, S-03, S-04, S-05, S-08, S-12 and could-haves C-01, C-02, C-05 were implemented in the same push as the remaining must-haves, at the user's request to cover as much of SCOPE as possible. SCOPE Section 4's reserve-based start conditions were not formally evaluated; review them like any other new code. |
+| 2026-12-03 | Stuck recovery (SCOPE 6.8 step 8) applies to a hunt only while terrain holds the predator up. Fleeing prey kept the distance from shrinking by 1 unit in 60 ticks, so predators abandoned about 3,000 chases in the first two minutes with the prey still in sight. Predator targeting is provisional (P) in SCOPE. This changes every run with predators, and its hash. |
+| 2026-12-03 | Baseline and famine presets rebalanced (P, Q13); see the Baseline balancing record. The benchmark scenarios keep the November model values so their timings stay comparable. |
+| 2026-12-03 | Parameter sliders write a value only when the user changes it. egui rounds a slider's value whenever it is drawn, so opening "More parameters" set food regrowth to 0 and the next Reset starved everything. Pressing Play or Step on a fresh run now applies edited parameters (SCOPE 7.3: they apply on Start or Reset). |
+| 2026-12-03 | Windows build method (M-19): the native Windows toolchain, because the pinned toolchain in WSL2 has no Windows target. The C runtime is linked statically so a fresh machine needs nothing installed. |
+| 2026-12-03 | Settings audit: every control was operated in the real panel, every setting was run at low, high, minimum and maximum, and 602 random combinations were run. Number boxes show exact values and seeds are text fields, because egui writes back the rounded text it displays. The Scenarios window no longer edits the draft. |
+| 2026-12-03 | `ScenarioConfig::cautions()` explains valid settings that would wipe out a species or stop reproduction. They are warnings in the parameter panel, not errors, so existing scenario files still load. |
+| 2026-12-03 | Terrain seeds derived from the run seed have their top bit cleared, so they fit a scenario file and "Fixed terrain seed" keeps the map. This changes the map only for runs without a terrain seed whose derived seed was too large to save; the frozen run-seed-1 vector is unchanged. |
+| 2026-12-03 | The presets' `population_cap` is 20,000 instead of 150,000 (P), so a runaway population stops while the app is still usable. Baseline runs peak near 6,400 prey and are unaffected. |
+| 2026-12-03 | Baseline and famine presets rebalanced again (P, Q13) so both species survive varied scenarios; see the Baseline balancing record. The built-in defaults for missing scenario fields now match the preset: the SCOPE 8 illustrative values gave a boom and crash that lost the predators after about 50 minutes. |
+| 2026-12-03 | Speed and results (M-11): a test draws the interface while running the baseline at every speed, with uneven frames, Reset between runs and speed changes mid-run. After every frame the state equals plain stepping to the same tick. |

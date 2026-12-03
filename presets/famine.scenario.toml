@@ -8,7 +8,7 @@ description = "The baseline predator-prey world, but after 20 simulated minutes 
 learning_goal = "Compare prey numbers, size and speed before and after the famine starts at minute 20. Which traits do better when food is scarce? Replay with a new seed: does the same thing happen?"
 seed = 1
 ticks_per_second = 30
-population_cap = 150000
+population_cap = 20000
 
 [world]
 width = 512.0
@@ -24,27 +24,27 @@ feature_scale = 96.0
 
 [food]
 max_per_cell = 1.0
-regrowth_per_tick = 0.001
+regrowth_per_tick = 0.0012
 abundance = 1.0
 initial_fraction = 0.5
 intake_per_tick = 0.05
 energy_per_unit = 1.0
 
 [energy]
-capacity = 10.0
+capacity = 30.0
 base = 0.03
-size = 0.04
-move = 0.04
-sense = 0.003
+size = 0.02
+move = 0.02
+sense = 0.001
 
 [mutation]
 probability = 0.1
-magnitude = 0.05
+magnitude = 0.04
 
 [reproduction]
 threshold = 0.8
-offspring_energy_fraction = 0.3
-overhead = 0.5
+offspring_energy_fraction = 0.5
+overhead = 3.0
 spawn_radius = 2.0
 
 [species.prey]
@@ -57,15 +57,15 @@ sense = { mean = 10.0, spread = 1.0 }
 [species.predator]
 start = { count = 150 }
 start_energy_fraction = 0.6
-speed = { mean = 1.6, spread = 0.1 }
+speed = { mean = 1.4, spread = 0.1 }
 size = { mean = 1.5, spread = 0.1 }
-sense = { mean = 14.0, spread = 1.0 }
+sense = { mean = 18.0, spread = 1.0 }
 
 [predation]
 size_ratio = 1.2
 capture_radius = 1.0
 efficiency = 0.8
-content = 15.0
+content = 7.5
 
 [behavior]
 decision_interval = 10

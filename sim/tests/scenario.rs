@@ -55,6 +55,71 @@ fn t_scn_4_every_preset_parses_validates_and_runs() {
     assert!(count >= 1, "at least the baseline preset");
 }
 
+/// M-15 regression (tester report): in every preset the starting predators hunt
+/// successfully instead of starving at once. After one simulated minute most of them have
+/// survived and prey have been caught.
+#[test]
+fn preset_predators_hunt_and_survive_the_first_minute() {
+    for text in [
+        include_str!("../../presets/baseline.scenario.toml"),
+        include_str!("../../presets/famine.scenario.toml"),
+    ] {
+        let config = ScenarioConfig::from_toml_str(text).expect("preset parses");
+        for seed in [1, 2, 3] {
+            let mut s = Simulation::new(&config, seed).expect("valid preset");
+            let start = s.species_stats(sim::Species::Predator).population as u64;
+            s.step_n(60 * u64::from(config.ticks_per_second));
+            let starved = s.counters().predator.starvation_deaths;
+            assert!(
+                starved * 10 < start,
+                "{} seed {seed}: {starved} of {start} predators starved",
+                config.name
+            );
+            assert!(
+                s.counters().predations() > start,
+                "{} seed {seed}",
+                config.name
+            );
+        }
+    }
+}
+
+/// M-15 regression: both species last 15 simulated minutes in varied versions of the
+/// baseline world. With the earlier values, keen-sighted prey starved every predator in 9.
+#[test]
+fn both_species_survive_varied_scenarios() {
+    type Case = (&'static str, fn(&mut ScenarioConfig));
+    let cases: [Case; 6] = [
+        ("baseline", |_| {}),
+        ("half the food", |c| c.food.abundance = 0.5),
+        ("fast prey", |c| c.species.prey.speed.mean = 1.6),
+        ("slow predators", |c| c.species.predator.speed.mean = 1.1),
+        ("keen-sighted prey", |c| c.species.prey.sense.mean = 20.0),
+        ("few prey", |c| {
+            c.species.prey.start = StartPopulation::Count(100)
+        }),
+    ];
+    std::thread::scope(|scope| {
+        for (name, change) in cases {
+            scope.spawn(move || {
+                let text = include_str!("../../presets/baseline.scenario.toml");
+                let mut config = ScenarioConfig::from_toml_str(text).expect("preset parses");
+                config.world.width = 256.0;
+                config.world.height = 256.0;
+                config.species.prey.start = StartPopulation::Count(500);
+                config.species.predator.start = StartPopulation::Count(40);
+                change(&mut config);
+                let mut s = Simulation::new(&config, 1).expect("valid");
+                s.step_n(15 * 60 * u64::from(config.ticks_per_second));
+                for species in [sim::Species::Prey, sim::Species::Predator] {
+                    let alive = s.species_stats(species).population;
+                    assert!(alive >= 10, "{name}: {alive} {species:?} left");
+                }
+            });
+        }
+    });
+}
+
 /// Benchmark scenarios parse and match SCOPE 10.4's tiers.
 #[test]
 fn benchmark_scenarios_match_their_tiers() {

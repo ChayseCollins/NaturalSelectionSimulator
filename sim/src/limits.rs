@@ -133,7 +133,7 @@ pub const FOOD_MAX_PER_CELL: FloatLimits = FloatLimits {
 pub const FOOD_REGROWTH_PER_TICK: FloatLimits = FloatLimits {
     min: 0.0,
     max: 100.0,
-    default: 0.002,
+    default: 0.0012,
 };
 
 /// `food.abundance`: multiplier on every cell's cap (SCOPE 6.4). Zero means no food.
@@ -170,14 +170,14 @@ pub const FOOD_ENERGY_PER_UNIT: FloatLimits = FloatLimits {
 pub const ENERGY_CAPACITY: FloatLimits = FloatLimits {
     min: 0.1,
     max: 1000.0,
-    default: 10.0,
+    default: 30.0,
 };
 
 /// `c_base`: size-independent maintenance cost per simulated second.
 pub const ENERGY_BASE: FloatLimits = FloatLimits {
     min: 0.0,
     max: 10.0,
-    default: 0.01,
+    default: 0.03,
 };
 
 /// `c_size`: maintenance cost per unit of size per simulated second.
@@ -191,7 +191,7 @@ pub const ENERGY_SIZE: FloatLimits = FloatLimits {
 pub const ENERGY_MOVEMENT: FloatLimits = FloatLimits {
     min: 0.0,
     max: 10.0,
-    default: 0.01,
+    default: 0.02,
 };
 
 /// `c_sense`: sensing cost per unit of sense range per simulated second.
@@ -214,7 +214,7 @@ pub const MUTATION_PROBABILITY: FloatLimits = FloatLimits {
 pub const MUTATION_MAGNITUDE: FloatLimits = FloatLimits {
     min: 0.0,
     max: 1.0,
-    default: 0.05,
+    default: 0.04,
 };
 
 /// Reproduce when energy ≥ this fraction of capacity.
@@ -228,14 +228,14 @@ pub const REPRODUCTION_THRESHOLD: FloatLimits = FloatLimits {
 pub const OFFSPRING_ENERGY_FRACTION: FloatLimits = FloatLimits {
     min: 0.01,
     max: 1.0,
-    default: 0.3,
+    default: 0.5,
 };
 
 /// Energy lost per birth on top of the offspring's energy.
 pub const REPRODUCTION_OVERHEAD: FloatLimits = FloatLimits {
     min: 0.0,
     max: 100.0,
-    default: 0.5,
+    default: 3.0,
 };
 
 /// Offspring are placed within this distance of the parent, in world units.
@@ -294,10 +294,10 @@ pub const SENSE: FloatLimits = FloatLimits {
     default: 10.0,
 };
 
-/// Predator starting trait means (SCOPE 8's illustrative values).
-pub const PREDATOR_SPEED_DEFAULT: f32 = 1.2;
+/// Predator starting trait means (the baseline preset's values).
+pub const PREDATOR_SPEED_DEFAULT: f32 = 1.4;
 pub const PREDATOR_SIZE_DEFAULT: f32 = 1.5;
-pub const PREDATOR_SENSE_DEFAULT: f32 = 14.0;
+pub const PREDATOR_SENSE_DEFAULT: f32 = 18.0;
 
 /// Starting spread (standard deviation) of each trait. At most the width of the trait's
 /// range; zero gives every organism exactly the mean.
@@ -345,14 +345,14 @@ pub const CAPTURE_RADIUS: FloatLimits = FloatLimits {
 pub const EFFICIENCY: FloatLimits = FloatLimits {
     min: 0.0,
     max: 1.0,
-    default: 0.6,
+    default: 0.8,
 };
 
 /// `c_content`: a prey's energy content per unit of its size.
 pub const PREY_CONTENT: FloatLimits = FloatLimits {
     min: 0.0,
     max: 1_000.0,
-    default: 10.0,
+    default: 7.5,
 };
 
 // ----- Behavior (SCOPE 6.8) -----
